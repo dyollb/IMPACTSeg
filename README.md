@@ -89,6 +89,31 @@ The **coarse** network is a separate, light model (7 M parameters) for the 11 bo
 mediastinum, spinal cord, brain), trained on one split; on its 64 test volumes the Dice is 0.89 on CT, 0.86 on CBCT and
 0.81 on MRI (indicative, partly pseudo-labelled references). It runs as the `coarse` app.
 
+### Running the models without KonfAI
+
+The published apps run on KonfAI, which brings its own dataset, geometry and patching framework with it.
+For an environment that only has PyTorch and SimpleITK, `impactseg/unet.py` re-expresses the same network
+tree in plain `torch.nn` under the checkpoint's own module names, and
+`tools/convert_impactseg_weights.py` turns a released `.safetensors` (or KonfAI-nested) export into a flat
+state dict that loads with `strict=True`:
+
+```bash
+python tools/download_impactseg_models.py --models fine-3d --files fold1.safetensors
+python tools/convert_impactseg_weights.py --model fine-3d --tag fold1 \
+    --input data/weights/fine-3d_fold1.safetensors --output data/weights/converted
+```
+
+which writes `data/weights/converted/impactseg_fine-3d_fold1.pt` (plus the KonfAI-nested variant the
+reference runner needs and a `.json` report with the SHA-256 and parameter count).
+
+Inference additionally needs the arithmetic the app configs prescribe: the `align: extent` resampling grid,
+the whole-volume z-score, and the patch sweep whose last window runs short and is padded with `pad_value`
+(MONAI's `SlidingWindowInferer` slides that window back instead, which changes the result). `tools/` holds
+the reference runners and `tools/compare_impactseg_predictions.py`, which scores a reproduced output against
+the native one over the labels the app emits. Those runners take the port's location from `IMAGE_ML_SRC` and
+the converted checkpoints from `IMPACTSEG_WEIGHTS` (default `data/weights/converted`), so no machine-specific
+path is baked in.
+
 ## Registration (Learn2Reg)
 
 Because IMPACT-Seg represents the same anatomy on every modality, the features of the last decoder layer of the 3D
